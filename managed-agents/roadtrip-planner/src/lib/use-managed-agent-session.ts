@@ -205,8 +205,14 @@ export function useManagedAgentSession(boot: {
   }, []);
 
   const interrupt = useCallback(async () => {
-    await fetch("/api/interrupt", { method: "POST" }).catch(() => {});
-    // The session.status_idle that follows flips `working` off.
+    setError(null);
+    try {
+      const res = await fetch("/api/interrupt", { method: "POST" });
+      if (!res.ok) throw new Error("Interrupt request failed");
+    } catch {
+      setError("Couldn't confirm the stop request. Try again.");
+    }
+    // A session.status_idle event flips `working` off.
   }, []);
 
   const turns: Turn[] = useMemo(
