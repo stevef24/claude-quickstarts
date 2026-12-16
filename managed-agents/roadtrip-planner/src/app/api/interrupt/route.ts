@@ -9,12 +9,19 @@ import { SESSION_COOKIE, client, ownedSession } from "@/lib/client";
  */
 export async function POST() {
   const jar = await cookies();
-  const session = await ownedSession(jar.get(SESSION_COOKIE)?.value).catch(() => null);
+  const cookie = jar.get(SESSION_COOKIE)?.value;
+  const session = await ownedSession(cookie).catch(() => null);
   if (!session) return new Response(null, { status: 403 });
-  await client.beta.sessions.events
-    .send(session.id, { events: [{ type: "user.interrupt" }] })
-    .catch(() => {
-      // Already idle: interrupting a finished turn is a no-op worth ignoring.
+  try {
+    await client.beta.sessions.events.send(session.id, {
+      events: [{ type: "user.interrupt" }],
     });
+  } catch {
+    // The turn may have finished between the first lookup and the send.
+    const current = await ownedSession(cookie).catch(() => null);
+    if (current?.status !== "idle") {
+      return Response.json({ error: "Could not confirm the stop request." }, { status: 502 });
+    }
+  }
   return new Response(null, { status: 204 });
 }
